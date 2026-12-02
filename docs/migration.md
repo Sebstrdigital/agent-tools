@@ -90,3 +90,7 @@ The 88 source-variant files were compared byte-for-byte with their source paths.
 ## Mobile UI skill source
 
 Added the shared `mobile-ui` skill and its React Native/Expo reference, with conditional stack routing and platform guidance. The OMP frontend specialist points to it when available. On macOS, the user approved linking this skill into the `omp-work` profile; the frontend agent was already linked to this repository. OMP's skill catalog discovered it from the SimplyBRF wrapper. This is a local profile link, not a portable installer, package registry publication, or a general cutover.
+
+## Claude source refresh from live macOS install
+
+Refreshed nine `sources/claude-dot-files/` files (takt commands and `lib/takt/` prompts and runner) from the live `~/.claude` install, which had moved ahead of the preserved `4af04ca` copy. Added `lib/takt/devops-checks.sh` and the two jCodeMunch index-stamp hooks (`hooks/jcodemunch-stale.sh`, `hooks/jcodemunch-stamp.sh`). Shared agents, `codex-review.sh` and review docs under `platforms/claude-code/` already matched live. Personal workflows (`dua-pulse`, `swedish-post`) and settings stay in `dotfiles`. Copy only: no installer, hook activation or cutover.

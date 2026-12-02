@@ -13,7 +13,10 @@
 //   branch            string   feature branch name (already checked out)
 //   baseBranch        string   branch the PR diff is measured against (default "main")
 //   taktLib           string   directory holding worker.md / verifier.md / final-gate.md / tooling.md
-//   stories           array    sprint.json userStories with passes:false (full story objects)
+//   stories           array    sprint.json userStories with passes:false (full story objects);
+//                              required; [] is accepted only together with verifyOnly: true
+//   verifyOnly        boolean  explicit verify-only rerun: stories [] skips Phase 2 and re-runs
+//                              verification + gate on the branch (default false)
 //   waves             array    array of arrays of story ids; omitted/empty → one story per wave
 //   workerRunner      string   "anthropic" (default) | "external"
 //   externalCmd       string   external CLI template with {STORY_ID} placeholder (workerRunner=external)
@@ -30,7 +33,7 @@ export const meta = {
   phases: [
     { title: 'Stories', detail: 'one fresh worker per story; waves run in parallel worktrees' },
     { title: 'Verify', detail: 'independent verifier against hidden BDD scenarios; verify-fix loop' },
-    { title: 'Gate', detail: 'unified 4-pass review on Codex (skeptic relay); review-fix loop' },
+    { title: 'Gate', detail: 'unified 3-lens review on Codex (skeptic relay); review-fix loop' },
   ],
 }
 
@@ -43,7 +46,7 @@ const projectDir = A.projectDir
 const branch = A.branch
 const baseBranch = A.baseBranch || 'main'
 const taktLib = A.taktLib
-const stories = Array.isArray(A.stories) ? A.stories : []
+const stories = A.stories
 const workerRunner = A.workerRunner || 'anthropic'
 const externalCmd = A.externalCmd || ''
 const finalGate = A.finalGate !== false
@@ -53,8 +56,17 @@ const maxReview = typeof A.maxReviewCycles === 'number' ? A.maxReviewCycles : 2
 if (!projectDir || !branch || !taktLib) {
   throw new Error('takt-run: args.projectDir, args.branch and args.taktLib are required (absolute paths)')
 }
+if (!Array.isArray(stories)) {
+  throw new Error('takt-run: args.stories must be an array of story objects (pass [] with verifyOnly: true to re-run verification and the review gate only)')
+}
+// An empty stories list is a re-verify run only when asked for explicitly, so a
+// bad or truncated stories arg never silently skips every story. With verifyOnly
+// Phase 2 schedules zero waves and control falls through to verify + gate.
 if (!stories.length) {
-  throw new Error('takt-run: args.stories is empty — nothing to run')
+  if (A.verifyOnly !== true) {
+    throw new Error('takt-run: args.stories is empty — pass verifyOnly: true to re-run verification and the review gate only, or pass the incomplete stories')
+  }
+  log('verify-only rerun — no stories to run, going straight to verification and the review gate')
 }
 
 const byId = {}
@@ -156,6 +168,9 @@ const GATE = {
     suggestionCount: { type: 'number' },
     summary: { type: 'string' },
     codexUnavailable: { type: 'boolean', description: 'true when Codex failed and no review was produced' },
+    securityDeclined: { type: 'boolean', description: 'true when Codex reported "security: declined" for the security lens' },
+    securityCompleted: { type: 'boolean', description: 'true only when the security lens was actually applied and reviewed in this result' },
+    fixRangeUnavailable: { type: 'boolean', description: 'true when the cycle 2+ fix range could not be built (NO_BASELINE or SNAPSHOT_FAILED) and no review was done' },
     startedAt: { type: 'number', description: 'unix seconds from date -u +%s' },
     finishedAt: { type: 'number', description: 'unix seconds from date -u +%s' },
   },
@@ -336,6 +351,16 @@ Run \`date -u +%s\` at start and at end; report as startedAt / finishedAt.
 Return the new commit sha. Never push. No other git commands.`
 }
 
+// Snapshot every non-ignored file (tracked or untracked) into a git tree object
+// via a temporary index kept in the git dir, so the real index, HEAD and the
+// working tree stay untouched. Only the run files (EPHEMERAL plus the baselines
+// themselves) are dropped; tracked project files under .takt/ stay in. Sets $T
+// to the tree id (empty if any step failed).
+function snapshotCmd() {
+  const drop = [...EPHEMERAL_LIST, '.takt/review-base-*'].map(p => `'${p}'`).join(' ')
+  return `T=; G=$(git -C "${projectDir}" rev-parse --absolute-git-dir) && I="$G/takt-review-index" && { cp "$G/index" "$I" 2>/dev/null || rm -f "$I"; } && GIT_INDEX_FILE="$I" git -C "${projectDir}" add -A && GIT_INDEX_FILE="$I" git -C "${projectDir}" rm -r -q -f --cached --ignore-unmatch -- ${drop} && T=$(GIT_INDEX_FILE="$I" git -C "${projectDir}" write-tree); rm -f "$I"`
+}
+
 function gatePrompt(cycle, direct = false) {
   return `# Review Gate (cycle ${cycle})
 
@@ -349,20 +374,31 @@ ${cycle === 1
   : `Cycle ${cycle}: read the existing review-comments.json FIRST. For each must-fix with status "open", verify the fix in the current diff and set "fixed" or leave open with a note. Do not re-litigate fixed entries; a defect introduced by a fix is a new entry with cycle ${cycle}. Suggestions persist unchanged; append new findings with continuing ids.`}
 
 ## Instructions
-First write the diff: \`git -C ${projectDir} diff ${baseBranch}...HEAD > ${projectDir}/.takt/review.diff\`
+${cycle === 1
+  ? `First write the diff: \`git -C ${projectDir} diff ${baseBranch}...HEAD > ${projectDir}/.takt/review.diff\``
+  : `First write the fix range (only what review cycle ${cycle - 1}'s fix batch changed, not the whole sprint) to .takt/review.diff, by diffing the working-tree snapshot recorded before that batch ran against a snapshot taken now (one bash command):
+\`${snapshotCmd()}; B=$(cat "${projectDir}/.takt/review-base-${cycle - 1}" 2>/dev/null); if [ -z "$T" ]; then echo SNAPSHOT_FAILED; elif [ -n "$B" ] && git -C "${projectDir}" cat-file -e "$B^{tree}" 2>/dev/null; then git -C "${projectDir}" diff "$B" "$T" > "${projectDir}/.takt/review.diff"; else echo NO_BASELINE; fi\`
+Both snapshots hold every non-ignored file, tracked or not, so the fix range covers committed fixes, uncommitted edits, new files and edits to files that were already untracked.
+If the command printed SNAPSHOT_FAILED or NO_BASELINE, the fix range cannot be built: do not review and do not touch review-comments.json; return verdict BLOCKED, fixRangeUnavailable true, openMustFixIds set to every must-fix still open in the existing review-comments.json, and the summary starting "fix range unavailable:" plus the printed word.
+Cycle ${cycle}: .takt/review.diff is the fix range only; new findings may be reported only on lines it changes (anything else goes to follow_ups).`}
+Then record the pre-fix baseline for the next cycle's fix range (the fix batch runs after this review, so this is the state before it): \`${snapshotCmd()}; echo "$T" > "${projectDir}/.takt/review-base-${cycle}"\` (this writes a git tree object through a temporary index in the git dir; it does not touch the working tree, the real index or HEAD).
 ${direct
-  ? `mode: direct — review it yourself. Read ${taktLib}/final-gate.md and run all four passes against ${projectDir}/.takt/review.diff.
+  ? `mode: direct — review it yourself. Read ${taktLib}/final-gate.md and ~/.claude/docs/review-lenses.md and apply all three lenses (functional, technical, security) against ${projectDir}/.takt/review.diff.
+Read ${projectDir}/sprint.json: the acceptance criteria per story are the input for the functional lens.
 Read ${projectDir}/CLAUDE.md for project conventions. If ${projectDir}/.takt/final-gate-checklist.md exists, enforce it too.
 Write review-comments.json exactly as final-gate.md describes.`
   : `Run the review on Codex (your agent instructions). The Codex brief must include, inlined with cat:
-${taktLib}/final-gate.md (the four passes and the review-comments.json format), ${projectDir}/CLAUDE.md if present,
+${taktLib}/final-gate.md (the gate mechanics and the review-comments.json format), ~/.claude/docs/review-lenses.md (the three lenses: functional, technical, security),
+${projectDir}/sprint.json (the acceptance criteria per story, for the functional lens), ${projectDir}/CLAUDE.md if present,
 ${projectDir}/.takt/final-gate-checklist.md if present${cycle === 1 ? '' : ', and the current review-comments.json'}, plus the cycle rule above.
 Codex reviews ${projectDir}/.takt/review.diff and its final message must be ONLY the complete review-comments.json content.
-Validate it parses as JSON, then write it to ${projectDir}/review-comments.json unchanged. If Codex fails, return
+Validate it parses as JSON. If Codex reported "security: declined" for the security lens, do NOT write it to ${projectDir}/review-comments.json
+(a direct review of this same cycle follows and must still find the prior cycle's file untouched): return verdict BLOCKED, openMustFixIds [], securityDeclined true.
+Otherwise write it to ${projectDir}/review-comments.json unchanged. If Codex fails, return
 verdict BLOCKED, openMustFixIds [], codexUnavailable true, and the codex.log tail in summary.`}
 Run \`date -u +%s\` at start and at end; report as startedAt / finishedAt.
 Return verdict PASSED (zero open must-fix) or BLOCKED with reviewPath, openMustFixIds (every must-fix with status open),
-newMustFixCount and suggestionCount.`
+newMustFixCount and suggestionCount. Set securityCompleted true only if the security lens was applied and reviewed; never set it alongside securityDeclined.`
 }
 
 // ---------------------------------------------------------------------------
@@ -606,8 +642,10 @@ if (finalGate) {
     let g = await agent(gatePrompt(cycle), {
       label: `gate:${cycle}`, phase: 'Gate', schema: GATE, agentType: 'skeptic',
     })
-    if (g && g.codexUnavailable) {
-      log(`gate ${cycle}: codex unavailable (${(g.summary || '').slice(0, 120)}) — direct review on sonnet`)
+    if (g && (g.codexUnavailable || g.securityDeclined)) {
+      log(g.codexUnavailable
+        ? `gate ${cycle}: codex unavailable (${(g.summary || '').slice(0, 120)}) — direct review on sonnet`
+        : `gate ${cycle}: security declined by codex — direct re-review on sonnet`)
       g = await agent(gatePrompt(cycle, true), {
         label: `gate:${cycle}:direct`, phase: 'Gate', schema: GATE, agentType: 'skeptic', model: 'sonnet',
       })
@@ -615,6 +653,19 @@ if (finalGate) {
     stamp(timing.gate, { cycle }, g)
     if (!g) { gate.openMustFix = ['GATE: no result']; break }
     gate.suggestionCount = g.suggestionCount || 0
+    if (g.verdict === 'PASSED' && g.openMustFixIds && g.openMustFixIds.length > 0) {
+      log(`gate ${cycle}: verdict PASSED but ${g.openMustFixIds.length} must-fix still open (${g.openMustFixIds.join(', ')}) — treating as BLOCKED`)
+      g = { ...g, verdict: 'BLOCKED' }
+    }
+    if (g.fixRangeUnavailable) {
+      // No fix range means the fixes were never reviewed: never pass, and do not start another fix batch.
+      log(`gate ${cycle}: fix range unavailable — stopping BLOCKED without review`)
+      gate.openMustFix = (g.openMustFixIds && g.openMustFixIds.length) ? g.openMustFixIds : ['GATE: fix range unavailable']
+      break
+    }
+    if (g.verdict === 'PASSED' && (g.securityDeclined || g.securityCompleted !== true)) {
+      gate.openMustFix = ['GATE: PASSED without a completed security review']; break
+    }
     if (g.verdict === 'PASSED') { gate.verdict = 'PASSED'; gate.openMustFix = []; break }
     if (!g.openMustFixIds || g.openMustFixIds.length === 0) { gate.openMustFix = ['GATE: BLOCKED with no open ids']; break }
     gate.openMustFix = g.openMustFixIds

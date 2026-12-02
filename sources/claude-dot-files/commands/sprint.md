@@ -33,7 +33,7 @@ When invoked **without** a specific Feature doc argument (e.g. the user just say
    ```
 3. **Wait for confirmation.** If the user says no or selects a subset, adjust accordingly.
 4. **If confirmed**, process each Feature doc in alphabetical filename order, collecting all stories.
-5. **Renumber IDs globally** — see ID Renumbering section below.
+5. **Renumber IDs globally** — see ID Renumbering section below. Merge the Feature docs' Scope sections (see Scope below).
 6. **Compute a single wave plan** across all stories from all docs — see Wave Planning section.
 7. **Write sprint.json** and `.takt/scenarios.json`.
 8. **Print a merge summary** — see Merge Summary section.
@@ -78,6 +78,17 @@ Merged 3 Feature docs:
 
 ---
 
+## Scope
+
+Every Feature doc must have a `## Scope` section with three parts: **In scope**, **Out of scope**, **Environment**. `/sprint` copies it into `sprint.json` as a top-level `scope` object of string arrays. The review gate and verifier read it and judge only inside it.
+
+- One bullet becomes one string. Keep the wording; do not summarise or add items.
+- **A Feature doc without a Scope section, or with a part missing or empty, fails conversion.** Stop, name the doc and the missing parts, and tell the user to add them (`/feature` asks for them) or give them now. Do not write `sprint.json` until all three parts are filled. Never invent a part.
+- **Multi-doc mode:** concatenate each part across the docs in alphabetical filename order and drop exact duplicates.
+- **Reconcile conflicts before saving (multi-doc).** An **Out of scope** item from one doc that a selected doc delivers (in its In scope list or its stories) must not stay in the merged `scope.out`: the review gate sends anything in `scope.out` to follow-ups, even when a selected story requires it. Drop such an item from the merged `scope.out`. If it is unclear whether the combined sprint should deliver it, ask the user and wait; do not write `sprint.json` until it is resolved.
+
+---
+
 ## Follow-ups Check
 
 If the project's TODO file (`TODO.md` or `docs/TODO.md`, whichever exists) has one or more sections whose heading starts with `## takt follow-ups`, tell the user how many items they hold and offer to include any as stories. Do not add them automatically and do not create the file.
@@ -96,7 +107,13 @@ Take a Feature doc (markdown file or text) and convert it to `sprint.json` in th
 {
   "project": "[Project Name]",
   "branchName": "takt/[feature-name-kebab-case]",
+  "featureDocs": ["tasks/feature-[feature-name-kebab-case].md"],
   "description": "[Feature description from Feature doc title/intro]",
+  "scope": {
+    "in": ["[In scope bullet from the Feature doc]"],
+    "out": ["[Out of scope bullet from the Feature doc]"],
+    "environment": ["[Environment bullet from the Feature doc]"]
+  },
   "userStories": [
     {
       "id": "US-001",
@@ -311,7 +328,8 @@ Frontend stories are NOT complete until visually verified. takt will use Chrome 
 2. **IDs**: Sequential (US-001, US-002, etc.)
 3. **Priority**: Based on dependency order, then document order
 4. **All stories**: `passes: false`
-5. **branchName**: Derive from Feature doc filename, kebab-case, prefixed with `takt/` (e.g., `feature-dark-mode.md` → `takt/dark-mode`). In multi-doc mode, derive from the sprint/epic name or prompt the user for a branch name (e.g. `takt/sprint-1` or `takt/<feature-group-name>`).
+5. **branchName**: a default suggestion only. Derive from Feature doc filename, kebab-case, prefixed with `takt/` (e.g., `feature-dark-mode.md` → `takt/dark-mode`). In multi-doc mode, derive from the sprint/epic name (e.g. `takt/sprint-1` or `takt/<feature-group-name>`). `start takt` Phase 1 checks the current branch and the repo's branch-naming standard, asks the user for the final name and PR base, and writes them back (`branchName`, `baseBranch`, `baseRef`). Do not write `baseBranch` or `baseRef` here.
+5b. **featureDocs**: the project-relative paths of every Feature doc this sprint was built from (one entry in single-doc mode). The retro archives exactly these files, so the branch name is free to change.
 6. **Always add**: "Typecheck passes" to every story's acceptance criteria
 7. **Size assignment**: Assign `"small"`, `"medium"`, or `"large"` based on scope (see Story Size Assignment section)
 8. **Complexity assignment**: Assign `"simple"` or `"complex"` based on auto-classification rules (see Story Complexity section). Default to `"complex"` when uncertain.
@@ -319,7 +337,8 @@ Frontend stories are NOT complete until visually verified. takt will use Chrome 
 10. **dependsOn assignment**: Identify dependencies between stories. Set `"dependsOn": []` for independent stories.
 11. **Wave computation**: If 6+ stories with 2+ independent chains, compute `waves` from `dependsOn` graph.
 12. **Scenario generation**: After writing sprint.json, generate `.takt/scenarios.json` with 2-5 BDD scenarios per story (see Scenario Generation section). Scenarios describe observable behavioral outcomes, not implementation details. Create `.takt/` directory if it does not exist.
-13. **Known issues**: If the project has pre-existing failures (broken builds, flaky tests, incomplete migrations), add them to relevant stories as `"knownIssues": ["description of issue"]`. This prevents workers from wasting time diagnosing problems they didn't introduce. Leave as `[]` when there are no known issues.
+13. **Scope**: Copy the Feature doc's Scope section into top-level `scope: { in, out, environment }` (see Scope section). Fail conversion if the section or any part is missing.
+14. **Known issues**: If the project has pre-existing failures (broken builds, flaky tests, incomplete migrations), add them to relevant stories as `"knownIssues": ["description of issue"]`. This prevents workers from wasting time diagnosing problems they didn't introduce. Leave as `[]` when there are no known issues.
 
 ---
 
@@ -350,6 +369,18 @@ Each is one focused change that can be completed and verified independently.
 
 Add ability to mark tasks with different statuses.
 
+## Scope
+
+**In scope**
+- Task status field, toggle, badge and list filter
+
+**Out of scope**
+- Bulk status changes
+- Status history
+
+**Environment**
+- Web app in current desktop browsers, PostgreSQL via migrations
+
 ## Requirements
 - Toggle between pending/in-progress/done on task list
 - Filter list by status
@@ -362,7 +393,13 @@ Add ability to mark tasks with different statuses.
 {
   "project": "TaskApp",
   "branchName": "takt/task-status",
+  "featureDocs": ["tasks/feature-task-status.md"],
   "description": "Task Status Feature - Track task progress with status indicators",
+  "scope": {
+    "in": ["Task status field, toggle, badge and list filter"],
+    "out": ["Bulk status changes", "Status history"],
+    "environment": ["Web app in current desktop browsers, PostgreSQL via migrations"]
+  },
   "userStories": [
     {
       "id": "US-001",
@@ -450,16 +487,16 @@ Note:
 
 ## Feature Doc File Naming Convention
 
-The Feature doc filename and branchName must match so takt can archive the correct file on completion:
+The default branchName is derived from the Feature doc filename, and `featureDocs` records the doc itself:
 
 - Feature doc file: `tasks/feature-dark-mode.md`
-- branchName: `takt/dark-mode`
+- branchName (default suggestion): `takt/dark-mode`
+- featureDocs: `["tasks/feature-dark-mode.md"]`
 
-**On completion**, takt derives the Feature doc filename from branchName and moves it to archive:
-- `takt/dark-mode` → looks for `tasks/feature-dark-mode.md`
-- Moves to: `tasks/archive/YYYY-MM-DD-dark-mode/feature-dark-mode.md`
+**On completion**, takt archives every file in `featureDocs`, whatever branch name the user picked at start:
+- `tasks/feature-dark-mode.md` → `tasks/archive/YYYY-MM-DD-dark-mode/feature-dark-mode.md`
 
-**In multi-doc mode**, the branchName is not derived from a single Feature doc filename. All merged Feature docs are archived on completion — takt archives each doc individually using its own name.
+**In multi-doc mode**, `featureDocs` lists every merged Feature doc; each is archived individually under its own name.
 
 ---
 
@@ -552,7 +589,10 @@ Bad scenario (copy-pasted criterion):
 
 Before writing sprint.json, verify:
 
-- [ ] **branchName matches Feature doc filename** (e.g., `feature-dark-mode.md` → `takt/dark-mode`). In multi-doc mode, branchName is confirmed with the user.
+- [ ] **Every Feature doc has a Scope section with In scope, Out of scope and Environment, each non-empty — a Feature doc without one fails the checklist; do not write sprint.json**
+- [ ] **scope** copied into sprint.json as `{ "in": [..], "out": [..], "environment": [..] }` (string arrays; in multi-doc mode merged across docs)
+- [ ] **branchName** default suggestion derived from the Feature doc filename (e.g., `feature-dark-mode.md` → `takt/dark-mode`); the final name is chosen at `start takt`
+- [ ] **featureDocs** lists the path of every Feature doc this sprint was built from
 - [ ] Each story is completable in one iteration (small enough)
 - [ ] Stories are ordered by dependency (schema to backend to UI)
 - [ ] Every story has "Typecheck passes" as criterion
@@ -611,12 +651,12 @@ AskUserQuestion:
   header: "takt"
   options:
     - label: "Yes, start now"
-      description: "Create feature branch and run all stories autonomously"
+      description: "Pick the branch, then run all stories autonomously"
     - label: "No, I'll review first"
       description: "Stop here — you can say 'start takt' later after reviewing sprint.json"
 ```
 
-**When the user selects "Yes, start now":** The session agent MUST immediately read `~/.claude/lib/takt/run.md` and begin Phase 1 execution directly. Do NOT echo "start takt", do NOT spawn a sub-agent, do NOT ask again. Just read the prompt file and execute.
+**When the user selects "Yes, start now":** The session agent MUST immediately read `~/.claude/lib/takt/run.md` and begin Phase 1 execution directly. Do NOT echo "start takt", do NOT spawn a sub-agent, do NOT ask again whether to start. Just read the prompt file and execute; Phase 1 still asks the branch question (name and PR base), the same as `start takt`.
 
 **When the user selects "No, I'll review first":** Stop. The user can type "start takt" later when ready.
 
