@@ -4,6 +4,7 @@ The first shared batch lives under `productivity/<name>/`:
 
 - `brand-voice`, `component`, `page`, `prd`, `product-context`, `refine`, `ui`, `ux-audit`, `ux-copy`: promoted from the preserved Claude source. Only invocation and argument wording were adapted.
 - `grill-me`, `zoom-out`: promoted unchanged from the preserved Pi source.
+- `verify-first`, `acceptance-checklist`, `independent-verify`: new, in trial. `verify-first` is a gated workflow that calls `acceptance-checklist` before code (approved, frozen checks) and `independent-verify` after (a different-model verifier proves each row from its own evidence).
 
 The `mobile-ui` skill routes mobile interface work to stack-specific references. Its first reference covers React Native and Expo; native iOS and Android references can be added as needed. This is separate from `ui`, the existing HTML/CSS Swiss-design generator.
 
