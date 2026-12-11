@@ -20,6 +20,7 @@ Start from the task brief's draft requirements (verify-first Intake), or from re
 
 - 5–10 rows. More means the change should be split.
 - List edge cases (E rows) from the spec and the owner's answers, before reading the implementation.
+- For a matcher, filter or anything that decides by comparing records: list the dimensions it keys on (for example target, actor, time, key, outcome or error code). Each dimension gets an E row with a "different value" case, or goes under Not building. The owner chooses at approval.
 - One check per row, at the level a user or caller would notice: an acceptance scenario, an API call, a property test for pure logic. Not a unit test per function.
 - Rows that only preserve behaviour (refactors) name the existing check that must stay green.
 

@@ -77,7 +77,7 @@ Use the evidence table as the spine. Per row: the behaviour, the changed code, t
 
 > Which revision goes where, as which account, and what exact action am I approving?
 
-Prepare the PR or release locally: scope, evidence table, limitations, follow-ups. Verify the account, target and revision. If the candidate changes, re-verify the delta and return to Gate C. Every external write (push, PR action, review reply) needs its own exact approval under project rules. Verify what actually published. Report review, CI, merge and release as separate states.
+Prepare the PR or release locally: scope, evidence table, limitations, follow-ups. The limitations list, word for word, every row the trace marks `partly proven` or could not verify. Verify the account, target and revision. If the candidate changes, re-verify the delta and return to Gate C. Every external write (push, PR action, review reply) needs its own exact approval under project rules. Verify what actually published. Report review, CI, merge and release as separate states.
 
 **PR review feedback.** For each finding that could change behaviour, scope or risk: show what the reviewer saw at the exact revision, assess the concern separately from the proposed fix, compare fix now / follow up / decline, and recommend. Wait for the owner's decision. A fix gets a new or updated row and goes through 04 again.
 

@@ -46,7 +46,7 @@ Go through `git diff <base> <candidate>`. List every hunk that no row covers and
 | ID | Check | Code (file:line) | Green: cmd, exit, tail | Red: cmd, exit, tail | Status |
 |----|-------|------------------|------------------------|----------------------|--------|
 
-Status is one of `proven`, `check does not bind`, `failing`, `not built`, or `n/a: no behaviour change` (refactor rows: green only).
+Status is one of `proven`, `partly proven: <clause not exercised>`, `check does not bind`, `failing`, `not built`, or `n/a: no behaviour change` (refactor rows: green only). Use `partly proven` when the check passes but doesn't reach every clause of the row, for example a mocked step or one-row test data.
 
 Then list:
 
