@@ -21,9 +21,12 @@ Run one stage at a time and name it. This file is a procedure, not permission: p
 
 Inspect the task, its linked docs, the checkout, current behaviour, project rules, callers and overlaps before asking questions.
 
-Then walk through the task with the owner until you both understand it:
+Run one existing test in the target area on the checkout. If it can't run, get the setup fixed before Gate A, and record in the brief which tree the tests run in.
+
+Before the first question, give a short background: the system involved, what exists already and what the change adds, and the key terms. Check that the owner is following. Then walk through the task with the owner until you both understand it:
 
 - Ask one question at a time, each with your recommended answer. Work through dependent decisions in order.
+- For each decision, list the real options, including fixing the root cause outside the current scope, with the cost and risk of each.
 - If the code or docs can answer it, look instead of asking.
 - If only the client (or another outside party) can answer it, don't guess and don't make the owner guess: put it on the client list.
 - Ask only about things that change the scope or outcome.

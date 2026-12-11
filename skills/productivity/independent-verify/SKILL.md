@@ -9,7 +9,7 @@ The verifier trusts nothing the implementer says. It produces its own evidence.
 
 ## Setup
 
-- Run in a fresh session, from a different model family than the implementer where available (for example Codex when Claude built it). If that isn't possible, say so in the trace.
+- Run in a fresh session, from a different model family than the implementer where available (for example Codex when Claude built it). If that isn't possible, say so in the trace. A verifier from the implementer's family doesn't count toward Gate B unless the owner accepts it in the trace.
 - Give it the approved checklist, the frozen hashes and base commit, the pinned candidate commit, and the project rules. **Do not** give it the implementer's summary, notes or claimed results.
 - Work in a throwaway worktree so the real checkout never changes:
 
@@ -34,6 +34,8 @@ For each row with a new or changed check:
 1. In the worktree, put the non-check files back to base: `git checkout <base> -- <changed paths>` for files that exist at base, and delete files the change added (`git diff --name-only --diff-filter=A <base> <candidate>`).
 2. Rebuild if needed and run the check. It must **fail**, for the reason the row describes. A failure for another reason, like a compile error in unrelated code, doesn't count.
 3. Reset the worktree to the candidate (`git checkout <candidate> -- . && git clean -fd`).
+
+If the verifier runs read-only, the orchestrator prepares a second worktree for this step: the non-check files at base, the frozen checks in place. Instead of steps 1 and 3, the verifier confirms that worktree's commit, its untracked files and the check hashes.
 
 Where the project has a mutation tool for the language, also run it on the changed lines and report surviving mutants. A check that passes without the change, or kills no mutant, proves nothing: mark the row `check does not bind`.
 
