@@ -1,0 +1,6 @@
+{"title": "Series title",
+ "intro": "One line: what the series teaches. N short decks, in order.",
+ "decks": [
+  ["slug-a", "Deck title", "one-line subtitle"],
+  ["slug-b", "Deck title", "one-line subtitle"]
+ ]}
